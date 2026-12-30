@@ -59,6 +59,16 @@ Use Windows 11 or Windows 10 version 1809 or later. No administrator privileges 
 - New tabs default to 2,000 scrollback lines; choose 500–5,000 in **Preferences**. Cursor shape and scrollback apply to new tabs; text size and blink affect the display immediately. The visible grid is capped at 480 × 240 cells. Full-screen programs may use an alternate screen without scrollback.
 - This is not a complete Windows Terminal or xterm implementation. Mouse gestures are for selection and scrollback, not application mouse reporting. Graphics protocols, clickable links and persistent sessions are not supported. Complex scripts, emoji and some key combinations depend on the installed fonts, keyboard layout, ConPTY and the running program.
 
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
+
 ## Build
 
 Install stable Rust with the Windows MSVC toolchain, Visual Studio C++ Build Tools and a Windows SDK including `rc.exe`. Install the matching Rust target, MSVC CRT and SDK libraries for each architecture you build. From this checkout in PowerShell:
