@@ -6,7 +6,7 @@ A local, tabbed Windows terminal. Each tab owns a Windows pseudoconsole (ConPTY)
 
 ## Windows downloads
 
-Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+Choose the download that matches **Settings > System > About > System type**. No GitHub account is required.
 
 | Your PC | Installer | Portable |
 | --- | --- | --- |
@@ -17,7 +17,9 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `Terminal.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/Terminal/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
+To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
+`Get-FileHash .\Terminal-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
+Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
 
 Use Windows 11 or Windows 10 version 1809 or later. No administrator privileges or separate terminal server are needed.
 
@@ -58,6 +60,16 @@ Use Windows 11 or Windows 10 version 1809 or later. No administrator privileges 
 - Each shell is assigned to its own Windows job at creation. Ending that shell, closing its tab or exiting Terminal also stops processes remaining in that job. **Save work first**, including in programs started from the shell. Terminal never enumerates or terminates unrelated shells. A restrictive host job or system policy may prevent launch.
 - New tabs default to 2,000 scrollback lines; choose 500–5,000 in **Preferences**. Cursor shape and scrollback apply to new tabs; text size and blink affect the display immediately. The visible grid is capped at 480 × 240 cells. Full-screen programs may use an alternate screen without scrollback.
 - This is not a complete Windows Terminal or xterm implementation. Mouse gestures are for selection and scrollback, not application mouse reporting. Graphics protocols, clickable links and persistent sessions are not supported. Complex scripts, emoji and some key combinations depend on the installed fonts, keyboard layout, ConPTY and the running program.
+
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
 
 ## Build
 
