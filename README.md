@@ -60,11 +60,18 @@ Use Windows 11 or Windows 10 version 1809 or later. No administrator privileges 
 ## Local data and limits
 
 - Terminal works offline. It has no remote connection feature, telemetry or network service. Commands run with your current Windows permissions, not in a sandbox. Shells, programs you run, the Windows clipboard and OS policies have their own storage and network behavior.
-- Terminal does not save keystrokes, command history, output, search terms or starting folders. `%LOCALAPPDATA%\Rusty\Terminal.WinUI` holds only a session lock, appearance and preferences. Clipboard access is user-initiated; VT clipboard operations (OSC 52) are disabled.
+- Terminal does not save keystrokes, command history, output, search terms or starting folders. `%LOCALAPPDATA%\Rusty\Terminal.WinUI` holds a session lock, appearance, preferences and optional update results. Clipboard access is user-initiated; VT clipboard operations (OSC 52) are disabled.
 - Command Prompt starts with `/d` to skip AutoRun. PowerShell skips profiles and uses fixed initialization to request `SaveNothing` for PSReadLine in this session, or unload it if that fails. PowerShell 7 receives process-local telemetry opt-out and update-check overrides. These settings do not disable external auditing or logging.
 - Each shell is assigned to its own Windows job at creation. Ending that shell, closing its tab or exiting Terminal also stops processes remaining in that job. **Save work first**, including in programs started from the shell. Terminal never enumerates or terminates unrelated shells. A restrictive host job or system policy may prevent launch.
 - New tabs default to 2,000 scrollback lines; choose 500–5,000 in **Preferences**. Cursor shape and scrollback apply to new tabs; text size and blink affect the display immediately. The visible grid is capped at 480 × 240 cells. Full-screen programs may use an alternate screen without scrollback.
 - This is not a complete Windows Terminal or xterm implementation. Mouse gestures are for selection and scrollback, not application mouse reporting. Graphics protocols, clickable links and persistent sessions are not supported. Complex scripts, emoji and some key combinations depend on the installed fonts, keyboard layout, ConPTY and the running program.
+
+## App updates
+
+**App updates > Check for updates** compares this copy with the latest stable release on GitHub.
+Turn on **Check automatically** for daily checks while the app is open and an in-app notice for each new version.
+Checks are optional and off by default. They request only this app's public release address, never upload
+your files or install anything. Check preferences and results are saved locally.
 
 ## Worksets and offline guide
 
