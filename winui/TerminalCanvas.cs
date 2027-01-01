@@ -64,9 +64,12 @@ public sealed partial class MainWindow
     private void InputFocusChanged()
     {
         bool focused = terminal.FocusState != FocusState.Unfocused;
-        gridBorder.BorderBrush = focused ? BrushFor(LightTerminal ? 0x673ca9u : 0xccafffu) : BrushFor(0x788296);
-        if (!focused)
+        if (focused)
+            gridBorder.BorderBrush = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
+                ? terminal.Foreground : BrushFor(LightTerminal ? 0x673ca9u : 0xccafffu);
+        else
         {
+            gridBorder.ClearValue(Border.BorderBrushProperty);
             leadSurrogate = null;
             StopDragging();
         }
@@ -169,7 +172,7 @@ public sealed partial class MainWindow
         history.IsEnabled = retained > 0;
         bottom.IsEnabled = position > 0;
         syncingHistory = false;
-        string mode = frame.GetProperty("alternate").GetBoolean() ? "Alternate" : $"{position}/{retained} back";
+        string mode = frame.GetProperty("alternate").GetBoolean() ? "Alternate screen" : $"Scrollback {position:N0}/{retained:N0}";
         dimensions.Text = $"{frame.GetProperty("cols")} × {rows}  ·  {mode}";
         match.Text = active is { FindOpen: true } tab && tab.AppliedFind != tab.FindText ? "Finding…" :
             frame.GetProperty("found").ValueKind switch

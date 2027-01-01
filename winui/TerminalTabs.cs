@@ -29,7 +29,7 @@ public sealed partial class MainWindow
     {
         IsAddTabButtonVisible = true, CanDragTabs = false, CanReorderTabs = false, TabWidthMode = TabViewWidthMode.SizeToContent, Height = 44
     };
-    private readonly Grid terminalArea = new() { RowSpacing = 6 };
+    private readonly Grid terminalArea = new() { RowSpacing = 4 };
     private readonly Grid workspaceRoot = new();
     private readonly UserControl terminal = new()
     {
@@ -38,11 +38,15 @@ public sealed partial class MainWindow
     private readonly Canvas surface = new() { UseLayoutRounding = false };
     private readonly Border gridBorder = new() { CornerRadius = new(8), Padding = new(8), BorderThickness = new(1) };
     private readonly ScrollBar history = new() { Orientation = Orientation.Vertical, Width = 16, Minimum = 0 };
-    private readonly TextBlock stateText = Caption("");
+    private readonly TextBlock stateText = RustyUi.Cell("");
     private readonly TextBlock startText = Caption("");
-    private readonly TextBlock dimensions = Caption("");
-    private readonly TextBox find = new() { PlaceholderText = "Find literal text  ·  use uppercase to match case", MaxLength = 512 };
-    private readonly TextBlock match = Caption("");
+    private readonly TextBlock dimensions = RustyUi.Cell("", true, true);
+    private readonly TextBox find = new()
+    {
+        PlaceholderText = "Find literal text  ·  use uppercase to match case", MaxLength = 512,
+        IsSpellCheckEnabled = false, IsTextPredictionEnabled = false
+    };
+    private readonly TextBlock match = RustyUi.Cell("", muted: true);
     private readonly Grid findBar = new() { Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer findDelay = new() { Interval = TimeSpan.FromMilliseconds(155) };
     private readonly Button paste = IconButton("\uE77F", "Review clipboard text (Ctrl+Shift+V)");
@@ -61,7 +65,7 @@ public sealed partial class MainWindow
         tabStrip.AddTabButtonClick += async (_, _) => await GuardAsync(LaunchDefaultAsync);
         AutomationProperties.SetName(tabStrip, "Terminal tabs");
         tabPicker.Click += (_, _) => ChooseTab();
-        tabError.Content = Bar(ActionButton("Retry in a new tab", CloneAsync), ActionButton("Choose shell or folder", async () =>
+        tabError.Content = RustyUi.Toolbar(ActionButton("Retry in a new tab", CloneAsync), ActionButton("Choose shell or folder", async () =>
         {
             if (active is { Live: false } tab) await UseFolderAsync([tab.Directory]);
         }));
@@ -85,6 +89,7 @@ public sealed partial class MainWindow
             if (active?.Live == true && hostIndex == 1 && terminal.FocusState != FocusState.Unfocused)
                 caret.Opacity = caret.Opacity > 0 ? 0 : 1;
             else caret.Opacity = 1;
+            if (hostIndex == 2) sampleCursor.Opacity = sampleCursor.Opacity > 0 ? 0 : 1;
         };
         history.Scroll += async (_, args) =>
         {
@@ -95,6 +100,7 @@ public sealed partial class MainWindow
         };
         AutomationProperties.SetName(history, "Terminal scrollback");
         AutomationProperties.SetName(find, "Find in terminal output");
+        AutomationProperties.SetHelpText(find, "Use uppercase to match case. Enter finds the next match, Shift+Enter the previous match. Escape closes Find.");
         var earlier = IconButton("\uE70E", "Previous match");
         var later = IconButton("\uE70D", "Next match");
         var done = IconButton("\uE711", "Close Find");
@@ -123,7 +129,11 @@ public sealed partial class MainWindow
                 await GuardAsync(() => FindAsync(Held(VirtualKey.Shift)));
             }
         };
-        findBar.Children.Add(Row(match, find, Bar(earlier, later, done)));
+        match.TextAlignment = TextAlignment.Center;
+        var search = RustyUi.Cells((find, 1), (match, 1), (RustyUi.Toolbar(earlier, later, done), 1));
+        search.ColumnDefinitions[1].Width = new(80);
+        search.ColumnDefinitions[2].Width = GridLength.Auto;
+        findBar.Children.Add(search);
         var findButton = IconButton("\uE721", "Find (Ctrl+Shift+F)");
         findButton.Click += (_, _) => OpenSearch();
         var all = IconButton("\uE8B3", "Select all retained text");
@@ -133,29 +143,46 @@ public sealed partial class MainWindow
         paste.Click += async (_, _) => await GuardAsync(PasteAsync);
         composeText.Click += async (_, _) => await GuardAsync(ComposeAsync);
         bottom.Click += async (_, _) => { await GuardAsync(() => ViewAsync("bottom")); FocusGrid(); };
-        var heading = Row(tabPicker, tabStrip, Bar(findButton, all, copy, paste, composeText, bottom));
+        var more = IconButton("\uE712", "Selection, clipboard and compose actions");
+        more.Flyout = GridMenu(includeFind: false);
+        var tools = RustyUi.Toolbar(findButton, all, copy, paste, composeText, more, bottom);
+        tools.VerticalAlignment = VerticalAlignment.Center;
+        var heading = Row(tabPicker, tabStrip, tools);
+        void FitCommands(double width)
+        {
+            bool compact = width < 740;
+            all.Visibility = copy.Visibility = paste.Visibility = composeText.Visibility = ShowIf(!compact);
+            more.Visibility = ShowIf(compact);
+        }
+        FitCommands(740);
+        heading.SizeChanged += (_, e) => FitCommands(e.NewSize.Width);
         var viewport = new Grid { ColumnSpacing = 2 };
         viewport.ColumnDefinitions.Add(new());
         viewport.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         Grid.SetColumn(history, 1);
-        surface.Background = BrushFor(LightTerminal ? 0xf8f9fcu : 0x101620u);
+        surface.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Root.ActualThemeChanged += (_, _) => InputFocusChanged();
         terminal.Content = surface;
         AttachInput();
         gridBorder.Child = terminal;
-        gridBorder.Background = surface.Background;
+        gridBorder.Style = StyleFor("Card");
         viewport.Children.Add(gridBorder);
         viewport.Children.Add(history);
-        FrameworkElement[] rows = [heading, tabError, findBar, viewport, Row(stateText, startText, dimensions)];
+        var state = RustyUi.Inset(stateText);
+        state.Padding = new(8, 2, 8, 2);
+        stateText.FontSize = 12;
+        startText.VerticalAlignment = VerticalAlignment.Center;
+        var errorArea = new ScrollViewer { Content = tabError, MaxHeight = 164, HorizontalScrollMode = ScrollMode.Disabled };
+        FrameworkElement[] rows = [heading, errorArea, findBar, viewport, Row(state, startText, dimensions)];
         for (int i = 0; i < rows.Length; i++)
         {
             terminalArea.RowDefinitions.Add(new() { Height = i == 3 ? new(1, GridUnitType.Star) : GridLength.Auto });
             Grid.SetRow(rows[i], i);
             terminalArea.Children.Add(rows[i]);
         }
-        var empty = Card(Stack(Heading("No open terminals"), Hint("Choose a shell and local starting folder. No shell runs until you open a tab."),
+        var empty = Scroll(Stack(RustyUi.Empty("\uE756", "No open terminals",
+            "Choose a shell and a local starting folder. No shell runs until you open a tab."),
             ActionButton("Choose a shell", () => { GoTo(0); return Task.CompletedTask; }, true)));
-        empty.VerticalAlignment = VerticalAlignment.Top;
         workspaceRoot.Children.Add(empty);
         workspaceRoot.Children.Add(terminalArea);
         terminalArea.Visibility = Visibility.Collapsed;
@@ -170,6 +197,7 @@ public sealed partial class MainWindow
         {
             var item = new MenuFlyoutItem { Text = $"{tab.Item.Header}  ·  {tab.Status}" };
             if (tab == active) item.Icon = new FontIcon { Glyph = "\uE73E" };
+            AutomationProperties.SetName(item, $"{item.Text}. Start: {tab.Directory}");
             ToolTipService.SetToolTip(item, $"Start: {tab.Directory}");
             item.Click += (_, _) =>
             {
@@ -191,6 +219,7 @@ public sealed partial class MainWindow
     {
         workspaceRoot.Children[0].Visibility = ShowIf(active == null);
         terminalArea.Visibility = ShowIf(active != null);
+        if (cloneTab != null) cloneTab.Visibility = ShowIf(active != null);
         if (active == null) return;
         repaint = true;
         if (hostIndex == 1) DispatcherQueue.TryEnqueue(() =>

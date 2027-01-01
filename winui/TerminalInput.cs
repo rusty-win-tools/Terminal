@@ -15,6 +15,7 @@ namespace RustyPreview;
 
 public sealed partial class MainWindow
 {
+    private const int MaxPasteBytes = 32 * 1024;
     private char? leadSurrogate;
     private bool reviewingPaste;
     private long? dragTab;
@@ -89,7 +90,7 @@ public sealed partial class MainWindow
         };
     }
 
-    private MenuFlyout GridMenu()
+    private MenuFlyout GridMenu(bool includeFind = true)
     {
         var menu = new MenuFlyout();
         MenuFlyoutItem Add(string text, Func<Task> action)
@@ -105,7 +106,7 @@ public sealed partial class MainWindow
         menu.Items.Add(new MenuFlyoutSeparator());
         Add("Select all retained text", async () => { await ViewAsync("all"); FocusGrid(); });
         Add("Clear selection", async () => { await ViewAsync("clear"); FocusGrid(); });
-        Add("Find in output", () => { OpenSearch(); return Task.CompletedTask; });
+        if (includeFind) Add("Find in output", () => { OpenSearch(); return Task.CompletedTask; });
         menu.Opening += (_, _) => pasteText.IsEnabled = compose.IsEnabled = active?.Running == true;
         return menu;
     }
@@ -273,13 +274,21 @@ public sealed partial class MainWindow
         var editor = new TextBox
         {
             Header = "Text to review", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontFamily = mono,
-            MaxLength = 32768, MinHeight = 110, MaxHeight = 220, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false
+            MaxLength = MaxPasteBytes, MinHeight = 110, MaxHeight = 220, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false
         };
+        var count = RustyUi.Cell($"0 / {MaxPasteBytes:N0} UTF-8 bytes", true, true);
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, Title = "Compose text",
-            Content = Stack(Hint("Use your keyboard or IME. Nothing goes to the terminal until you review and confirm a single line."), editor),
+            Content = Stack(Hint("Use your keyboard or IME. Nothing goes to the terminal until you review and confirm a single line."), editor, count),
             PrimaryButtonText = "Review", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+        };
+        editor.TextChanged += (_, _) =>
+        {
+            int bytes = Encoding.UTF8.GetByteCount(editor.Text);
+            dialog.IsPrimaryButtonEnabled = bytes <= MaxPasteBytes;
+            count.Text = dialog.IsPrimaryButtonEnabled ? $"{bytes:N0} / {MaxPasteBytes:N0} UTF-8 bytes"
+                : $"Over the limit by {bytes - MaxPasteBytes:N0} UTF-8 bytes";
         };
         dialog.Opened += (_, _) => editor.Focus(FocusState.Programmatic);
         hostDialog = true;
@@ -297,7 +306,7 @@ public sealed partial class MainWindow
         {
             if (await GetTextAsync(compose) is not string text) return;
             if (hostDialog || hostClosing || active != tab || hostIndex != 1) return;
-            if (Encoding.UTF8.GetByteCount(text) > 32 * 1024)
+            if (Encoding.UTF8.GetByteCount(text) > MaxPasteBytes)
                 throw new InvalidDataException("Choose up to 32 KiB of text to paste.");
             var review = await CallAsync(new { op = "preparePaste", id = tab.Id, text });
             pending = true;
@@ -309,7 +318,7 @@ public sealed partial class MainWindow
                 FontFamily = mono, Text = review.GetProperty("text").ToString(), TextWrapping = TextWrapping.Wrap,
                 IsTextSelectionEnabled = true
             };
-            var content = Scroll(Card(shown));
+            var content = Scroll(RustyUi.Inset(shown));
             content.MaxHeight = Math.Max(145, Root.ActualHeight - 375);
             var dialog = new ContentDialog
             {

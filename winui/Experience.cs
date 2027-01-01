@@ -16,7 +16,8 @@ public sealed partial class MainWindow
     private readonly TextBox directory = new() { Header = "Starting folder", PlaceholderText = "Choose a local folder", MaxLength = 4096 };
     private readonly StackPanel profiles = new() { Spacing = 12 };
     private readonly Button backToTabs = new() { Content = "Back to terminals", Visibility = Visibility.Collapsed };
-    private readonly TextBlock tabCount = Caption("0 / 8 tabs");
+    private readonly TextBlock tabCount = RustyUi.Cell("0 / 8 tabs", true, true);
+    private Button? cloneTab;
     private readonly ComboBox defaultProfile = new() { Header = "Default shell", HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox cursor = new()
     {
@@ -25,7 +26,7 @@ public sealed partial class MainWindow
     };
     private readonly NumberBox fontSize = new()
     {
-        Header = "Text size", Minimum = 12, Maximum = 26, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline
+        Header = "Text size (12–26)", Minimum = 12, Maximum = 26, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline
     };
     private readonly NumberBox scrollback = new()
     {
@@ -33,7 +34,8 @@ public sealed partial class MainWindow
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline
     };
     private readonly CheckBox blink = new() { Content = "Blink the cursor" };
-    private readonly TextBlock sample = new() { Text = "Aa  Zz  0123456789  │  →" };
+    private readonly TextBlock sample = new() { Text = "Aa  Zz  0123456789  →", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock sampleCursor = new();
     private readonly TextBlock preferencesState = Hint("");
     private readonly FontFamily mono = new("Consolas");
     private ShellChoice[] choices = [];
@@ -49,9 +51,12 @@ public sealed partial class MainWindow
         ReceivePathsAsync = UseFolderAsync;
         backToTabs.Click += (_, _) => GoTo(1);
         AddPage("New tab", "\uE710", Launcher(), InitializeAsync,
-            Bar(backToTabs, ActionButton("Refresh shells", RefreshProfilesAsync)));
-        AddPage("Terminals", "\uE756", Workspace(), EnterWorkspaceAsync, Bar(
-            ActionButton("New like this", CloneAsync), ActionButton("New tab", () => { GoTo(0); return Task.CompletedTask; }, true)));
+            RustyUi.Toolbar(backToTabs, ActionButton("Refresh shells", RefreshProfilesAsync)));
+        cloneTab = ActionButton("New like this", CloneAsync);
+        cloneTab.Visibility = Visibility.Collapsed;
+        ToolTipService.SetToolTip(cloneTab, "Open a separate session with the same shell and starting folder");
+        AddPage("Terminals", "\uE756", Workspace(), EnterWorkspaceAsync, RustyUi.Toolbar(
+            cloneTab, ActionButton("New tab", () => { GoTo(0); return Task.CompletedTask; }, true)));
         AddPage("Preferences", "\uE713", OptionsPage(), InitializeAsync, ActionButton("Save preferences", SavePreferencesAsync, true));
         AddPage("Shortcuts", "\uE765", ShortcutPage(), commands: ActionButton("Terminals", () => { GoTo(1); return Task.CompletedTask; }));
         AddAccelerator(VirtualKey.N, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => GoTo(0));
@@ -97,14 +102,6 @@ public sealed partial class MainWindow
         return panel;
     }
 
-    private static StackPanel Bar(params UIElement[] items)
-    {
-        var panel = Stack(items);
-        panel.Orientation = Orientation.Horizontal;
-        panel.Spacing = 8;
-        return panel;
-    }
-
     private static ScrollViewer Scroll(UIElement content) => new()
     {
         Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -119,15 +116,12 @@ public sealed partial class MainWindow
         return note;
     }
 
-    private static Grid Pair(FrameworkElement first, FrameworkElement second)
+    private static TextBlock Section(string text)
     {
-        var grid = new Grid { ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new());
-        grid.ColumnDefinitions.Add(new());
-        Grid.SetColumn(second, 1);
-        grid.Children.Add(first);
-        grid.Children.Add(second);
-        return grid;
+        var title = Heading(text);
+        title.TextWrapping = TextWrapping.Wrap;
+        title.TextTrimming = TextTrimming.None;
+        return title;
     }
 
     private FrameworkElement Launcher()
@@ -137,11 +131,16 @@ public sealed partial class MainWindow
             if (await OpenFolderAsync() is string path) await UseFolderAsync([path]);
         });
         var reset = ActionButton("Home", () => { directory.Text = home; return Task.CompletedTask; });
-        var panel = Stack(Card(Stack(directory, Row(Bar(browse, reset),
-            Hint("Applies to new tabs only. Drop one local folder here to set it without running anything."), new Grid()))),
-            Row(Heading("Choose an interactive shell"), new Grid(), tabCount), profiles,
-            Card(Stack(Label("Before you start"), Hint("Shells run with your Windows permissions, not in a sandbox. Use only trusted programs and folders. Closing a live tab also stops processes it started."),
-                Hint("Terminal does not save folders, keystrokes or output. Shells and the programs you use may keep their own records. No shell starts automatically."))));
+        directory.IsSpellCheckEnabled = directory.IsTextPredictionEnabled = false;
+        var folderTools = RustyUi.Toolbar(browse, reset);
+        folderTools.VerticalAlignment = VerticalAlignment.Bottom;
+        var folder = RustyUi.Cells((directory, 1), (folderTools, 1));
+        folder.ColumnDefinitions[1].Width = GridLength.Auto;
+        var panel = Stack(Card(Stack(folder, Hint("Applies to new tabs only. Drop one local folder to set it without running anything."))),
+            Row(Section("Choose a shell"), new Grid(), tabCount), profiles,
+            RustyUi.Inset(RustyUi.Pair(
+                Stack(Section("Before you start"), Hint("Shells run with your Windows permissions, not in a sandbox. Use only trusted programs and folders. Closing a live tab also stops processes it started.")),
+                Stack(Section("Local history"), Hint("Terminal does not save folders, keystrokes or output. Shells and the programs you use may keep their own records. No shell starts automatically.")), 600)));
         PageSurface.AllowDrop = true;
         PageSurface.DragOver += (_, args) =>
         {
@@ -189,7 +188,14 @@ public sealed partial class MainWindow
     {
         initialLoad ??= LoadTerminalAsync();
         try { await initialLoad; }
-        catch { initialLoad = null; throw; }
+        catch
+        {
+            initialLoad = null;
+            profiles.Children.Clear();
+            profiles.Children.Add(RustyUi.Empty("\uE7BA", "Couldn’t load shells",
+                "Select Refresh shells to try again. No shell was started."));
+            throw;
+        }
     }
 
     private async Task LoadTerminalAsync()
@@ -230,18 +236,22 @@ public sealed partial class MainWindow
     {
         backToTabs.Visibility = ShowIf(tabs.Count > 0);
         tabCount.Text = $"{tabs.Count} / 8 tabs  ·  {tabs.Count(t => t.Live)} active";
+        tabPicker.Visibility = ShowIf(tabs.Count > 1);
         tabStrip.IsAddTabButtonVisible = tabs.Count < 8;
         profiles.Children.Clear();
+        var programs = new List<Border>();
         foreach (var choice in choices)
         {
-            var icon = new FontIcon { Glyph = "\uE756", FontSize = 24, Margin = new(0, 0, 8, 0) };
-            var title = Label(choice.Name + (choice.Profile == saved.Profile ? "  ·  Default" : ""));
+            bool preferred = choice.Profile == saved.Profile;
+            var title = RustyUi.Toolbar(Section(choice.Name));
+            if (preferred) title.Children.Add(RustyUi.Badge("Default"));
             FrameworkElement command;
-            if (choice.Path == null) command = Caption("Unavailable");
-            else if (tabs.Count == 8) command = Caption("Close a tab first");
+            if (choice.Path == null) command = RustyUi.Badge("Unavailable");
+            else if (tabs.Count == 8) command = Hint("Close a tab first");
             else
             {
-                var launch = ActionButton("Open tab", () => LaunchAsync(choice.Profile, directory.Text.Trim()), choice.Profile == saved.Profile);
+                var launch = ActionButton("Open tab", () => LaunchAsync(choice.Profile, directory.Text.Trim()), preferred);
+                launch.HorizontalAlignment = HorizontalAlignment.Stretch;
                 AutomationProperties.SetName(launch, $"Open {choice.Name} tab");
                 ToolTipService.SetToolTip(launch, choice.Path);
                 command = launch;
@@ -252,11 +262,22 @@ public sealed partial class MainWindow
                 "Pwsh" => "No profile  ·  Update checks disabled",
                 _ => "No profile"
             };
-            if (choice.Profile == saved.Profile) info += "  ·  Ctrl+Shift+T";
-            profiles.Children.Add(Card(Row(icon, Stack(title, Hint(choice.Path == null
-                ? "Not found on a supported local drive. Refresh after installing."
-                : $"{info}\n{choice.Path}")), command)));
+            if (preferred) info += "  ·  Ctrl+Shift+T";
+            var description = Hint(choice.Path == null
+                ? "Not found on a supported local drive. Refresh after installing." : $"{info}\n{choice.Path}");
+            description.IsTextSelectionEnabled = true;
+            var layout = new Grid { RowSpacing = 10 };
+            layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            layout.RowDefinitions.Add(new());
+            layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            Grid.SetRow(description, 1);
+            Grid.SetRow(command, 2);
+            layout.Children.Add(title);
+            layout.Children.Add(description);
+            layout.Children.Add(command);
+            programs.Add(Card(layout));
         }
+        profiles.Children.Add(RustyUi.Tiles(programs, 224, 3));
     }
 
     private async Task RefreshProfilesAsync()
@@ -272,29 +293,37 @@ public sealed partial class MainWindow
         fontSize.ValueChanged += (_, _) => PreferencesChanged();
         scrollback.ValueChanged += (_, _) => PreferencesChanged();
         blink.Click += (_, _) => PreferencesChanged();
-        sample.FontFamily = mono;
-        return Scroll(Stack(Card(Stack(Heading("New terminals"), Pair(defaultProfile, scrollback), cursor,
-            Hint("Default shell, scrollback and cursor shape apply to new tabs. The starting folder is never saved."))),
-            Card(Stack(Heading("Display"), Pair(fontSize, blink), sample, preferencesState,
-                Bar(ActionButton("Use saved settings", () => { ApplySettings(saved); return Task.CompletedTask; }),
-                    ActionButton("Restore defaults", () => { ApplySettings(new("Cmd", 16, 2000, "Bar", true)); return Task.CompletedTask; })))),
-            Card(Stack(Label("Local storage"),
+        sample.FontFamily = sampleCursor.FontFamily = mono;
+        blink.VerticalAlignment = VerticalAlignment.Bottom;
+        var startup = Card(Stack(Section("New terminals"), defaultProfile, RustyUi.Pair(scrollback, cursor, 356),
+            Hint("Save to use this shell, scrollback (500–5,000 lines) and cursor shape in new tabs. The starting folder is never saved.")));
+        var display = Card(Stack(Section("Display"), RustyUi.Pair(fontSize, blink, 350),
+            RustyUi.Inset(RustyUi.Toolbar(sample, sampleCursor)), Hint("Text size and blinking apply immediately.")));
+        var reset = RustyUi.Toolbar(ActionButton("Use saved settings", () => { ApplySettings(saved); return Task.CompletedTask; }),
+            ActionButton("Restore defaults", () => { ApplySettings(new("Cmd", 16, 2000, "Bar", true)); return Task.CompletedTask; }));
+        preferencesState.VerticalAlignment = VerticalAlignment.Center;
+        return Scroll(Stack(RustyUi.Pair(startup, display, 704), RustyUi.Pair(preferencesState, reset, 650),
+            RustyUi.Inset(Stack(Section("Local storage"),
                 Hint("Only preferences, appearance and explicitly saved Worksets are stored. Shell output and Find text stay in memory. The programs you run may keep their own history."),
                 ActionButton("Keyboard and mouse shortcuts", () => { GoTo(3); return Task.CompletedTask; })))));
     }
 
-    private static ScrollViewer ShortcutPage()
+    private ScrollViewer ShortcutPage()
     {
-        static Border Group(string title, params (string Keys, string Action)[] bindings)
+        Border Group(string title, params (string Keys, string Action)[] bindings)
         {
-            var group = Stack(Heading(title));
+            var group = Stack(Section(title));
             foreach (var (keys, action) in bindings)
-                group.Children.Add(Pair(new TextBlock { Text = keys, TextWrapping = TextWrapping.Wrap }, Hint(action)));
+            {
+                var binding = new TextBlock
+                {
+                    Text = keys, FontFamily = mono, FontSize = 13, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true
+                };
+                group.Children.Add(RustyUi.Cells((binding, 1), (Hint(action), 1.4)));
+            }
             return Card(group);
         }
-        return Scroll(Stack(
-            Hint("Click the terminal grid to type. Tab, arrows, editing keys and F1–F12 go to the focused shell. App shortcuts take precedence."),
-            Group("Workspace",
+        var workspace = Group("Workspace",
                 ("Ctrl+Shift+T", "Open a new tab with the saved default shell"),
                 ("Ctrl+Shift+N", "Choose a shell and a starting folder"),
                 ("Ctrl+Tab / Ctrl+Shift+Tab", "Switch to the next / previous tab"),
@@ -302,21 +331,24 @@ public sealed partial class MainWindow
                 ("Ctrl+, / Ctrl+B", "Open Preferences / toggle the sidebar"),
                 ("Ctrl+1 / 2 / 3 / 4", "New tab / Terminals / Preferences / Shortcuts"),
                 ("Ctrl+Alt+J", "Worksets and offline guide"),
-                ("Escape", "Return to your active tab from another page")),
-            Group("Find and scrollback",
+                ("Escape", "Return to your active tab from another page"));
+        var scroll = Group("Find and scrollback",
                 ("Ctrl+Shift+F", "Find literal text. An uppercase letter makes it case-sensitive."),
                 ("Enter / Shift+Enter", "Next / previous match. Escape closes Find."),
                 ("Wheel / Shift+Page Up or Down", "Scroll by lines / a page"),
                 ("Shift+Home / Shift+End", "Oldest retained output / return to the bottom"),
-                ("Ctrl+Plus / Ctrl+Minus / Ctrl+0", "Increase / decrease / reset text size. Ctrl+wheel also adjusts it.")),
-            Group("Selection and clipboard",
+                ("Ctrl+Plus / Ctrl+Minus / Ctrl+0", "Increase / decrease / reset text size. Ctrl+wheel also adjusts it."));
+        var clipboard = Group("Selection and clipboard",
                 ("Drag / Alt+drag", "Select text / a rectangle. Drag past the edges to scroll."),
                 ("Double-click / triple-click", "Select a word / logical line"),
                 ("Ctrl+Shift+A", "Select all retained output"),
                 ("Ctrl+Shift+C / Ctrl+Insert", "Copy the selection"),
                 ("Ctrl+C", "Copy the selection or interrupt the foreground command"),
                 ("Ctrl+V / Ctrl+Shift+V / Shift+Insert", "Review clipboard text as one line before pasting"),
-                ("Compose text / right-click the grid", "Use an input method editor and review the completed line before sending it")),
+                ("Compose text / right-click the grid", "Use an input method editor and review the completed line before sending it"));
+        return Scroll(Stack(
+            Hint("Click the terminal grid to type. Tab, arrows, editing keys and F1–F12 go to the focused shell. App shortcuts take precedence."),
+            RustyUi.Pair(workspace, clipboard, 790), scroll,
             Hint("Pastes are limited to 32 KiB. Controls, line breaks and directional marks are replaced with spaces. Enter is never appended.")));
     }
 
@@ -347,11 +379,13 @@ public sealed partial class MainWindow
         if (loadingPreferences) return;
         var current = EditedSettings();
         preferencesState.Text = !ValidNumbers ? "Enter whole numbers for text size and scrollback." :
-            current == saved ? "No unsaved changes." : "Unsaved changes. Text size and blinking preview immediately.";
-        sample.FontSize = current.FontSize;
+            current == saved ? "No unsaved changes." : "Unsaved changes. Save preferences to keep them.";
+        sample.FontSize = sampleCursor.FontSize = current.FontSize;
+        sampleCursor.Text = current.Cursor switch { "Block" => "█", "Underline" => "▁", _ => "│" };
+        AutomationProperties.SetName(sampleCursor, $"Cursor sample: {current.Cursor}");
         UpdateMetrics(current.FontSize);
         blinkTimer.Stop();
-        caret.Opacity = 1;
+        caret.Opacity = sampleCursor.Opacity = 1;
         if (current.Blink) blinkTimer.Start();
     }
 
