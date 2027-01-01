@@ -1,5 +1,10 @@
 <p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Terminal: Work with interactive Windows shells in tabs"></p>
 <h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Terminal</h1>
+<p align="center">
+  <a href="https://github.com/rusty-win-tools/Terminal/actions/workflows/windows.yml"><img src="https://github.com/rusty-win-tools/Terminal/actions/workflows/windows.yml/badge.svg?branch=main" alt="Windows CI and release"></a>
+  <a href="https://github.com/rusty-win-tools/Terminal/actions/workflows/security.yml"><img src="https://github.com/rusty-win-tools/Terminal/actions/workflows/security.yml/badge.svg?branch=main" alt="Repository security"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 <p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#open-a-shell">Open a shell</a> &middot; <a href="#keyboard-shortcuts">Shortcuts</a> &middot; <a href="#local-data-and-limits">Data</a> &middot; <a href="#build">Build</a> &middot; <a href="https://github.com/rusty-win-tools/Terminal/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
 
 A local, tabbed Windows terminal. Each tab owns a Windows pseudoconsole (ConPTY) and an interactive shell. Alacritty’s terminal engine and `vte` interpret the output as a resizable cell grid, including cursor movement, alternate screens, ANSI and indexed colors, and 24-bit RGB.
@@ -14,12 +19,12 @@ Choose the download that matches **Settings > System > About > System type**. No
 | Windows on Arm (ARM64) | [Install ARM64](https://github.com/rusty-win-tools/Terminal/releases/latest/download/Terminal-windows-arm64.msi) | [ARM64 ZIP](https://github.com/rusty-win-tools/Terminal/releases/latest/download/Terminal-windows-arm64.zip) |
 
 - **Installer:** Close the app before updating. Run the MSI, then open **Rusty Terminal** from Start. It installs for your account only. Uninstall in **Settings > Apps** without removing your data or portable copies.
-- **Portable:** Extract the ZIP to a folder and run `Terminal.exe`. No setup is required.
+- **Portable:** Extract the **entire ZIP** into a new folder and run `Terminal.exe`. Keep `rusty-terminal-engine.exe`, the runtime, resources and subfolders together.
 
-The [latest release](https://github.com/rusty-win-tools/Terminal/releases/latest) includes standalone executables and checksums.
-To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
-`Get-FileHash .\Terminal-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
-Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
+Both formats contain the WinUI 3 app, its local Rust engine, .NET and the Windows App SDK.
+`Terminal.exe` alone is not a portable copy. To check the download in PowerShell, run
+`Get-FileHash .\Terminal-windows-x64.msi -Algorithm SHA256`, replacing the filename with your MSI or ZIP.
+Compare the hash with the entry in [SHA256SUMS.txt](https://github.com/rusty-win-tools/Terminal/releases/latest/download/SHA256SUMS.txt) from the same release.
 
 Use Windows 11 or Windows 10 version 1809 or later. No administrator privileges or separate terminal server are needed.
 
@@ -55,7 +60,7 @@ Use Windows 11 or Windows 10 version 1809 or later. No administrator privileges 
 ## Local data and limits
 
 - Terminal works offline. It has no remote connection feature, telemetry or network service. Commands run with your current Windows permissions, not in a sandbox. Shells, programs you run, the Windows clipboard and OS policies have their own storage and network behavior.
-- Terminal does not save keystrokes, command history, output, search terms or starting folders. `%LOCALAPPDATA%\Rusty\Terminal` holds only a session lock, appearance and preferences. Clipboard access is user-initiated; VT clipboard operations (OSC 52) are disabled.
+- Terminal does not save keystrokes, command history, output, search terms or starting folders. `%LOCALAPPDATA%\Rusty\Terminal.WinUI` holds only a session lock, appearance and preferences. Clipboard access is user-initiated; VT clipboard operations (OSC 52) are disabled.
 - Command Prompt starts with `/d` to skip AutoRun. PowerShell skips profiles and uses fixed initialization to request `SaveNothing` for PSReadLine in this session, or unload it if that fails. PowerShell 7 receives process-local telemetry opt-out and update-check overrides. These settings do not disable external auditing or logging.
 - Each shell is assigned to its own Windows job at creation. Ending that shell, closing its tab or exiting Terminal also stops processes remaining in that job. **Save work first**, including in programs started from the shell. Terminal never enumerates or terminates unrelated shells. A restrictive host job or system policy may prevent launch.
 - New tabs default to 2,000 scrollback lines; choose 500–5,000 in **Preferences**. Cursor shape and scrollback apply to new tabs; text size and blink affect the display immediately. The visible grid is capped at 480 × 240 cells. Full-screen programs may use an alternate screen without scrollback.
@@ -71,22 +76,27 @@ Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
 it never automatically runs a command. Up to 24 worksets are stored locally in
 `worksets.txt` alongside appearance settings.
 
-## WinUI 3 preview
+## WinUI 3 and local builds
 
-The optional WinUI 3 interface uses a local Rust engine. It stores its own settings
-and Worksets under `%LOCALAPPDATA%\Rusty\Terminal.WinUI`. The release downloads
-still use the original interface; some features and shortcuts differ.
+The Windows downloads use WinUI 3 and a local Rust engine. Settings and
+Worksets live in `%LOCALAPPDATA%\Rusty\Terminal.WinUI`, separate from the classic app.
 
-From the repository root, with the .NET 10 SDK, Windows App Runtime 2, stable Rust
+For a framework-dependent build, use the .NET 10 SDK, Windows App Runtime 2, stable Rust
 for MSVC, Visual C++ tools and the Windows SDK:
 
 ```powershell
-dotnet build .\winui\RustyTerminal.csproj -c Release -r win-x64
+dotnet build .\winui\RustyTerminal.csproj -c Release -r win-x64 -p:Platform=x64
 cargo test --locked --release --manifest-path .\winui\engine\Cargo.toml
 ```
 
-Open `RustyTerminal.exe` in the build output. Keep `rusty-terminal-engine.exe` and
+Open `Terminal.exe` in the build output. Keep `rusty-terminal-engine.exe` and
 the other output files beside it. Press **Ctrl+Alt+J** for Worksets and help.
+
+For a self-contained build, run `.\release.ps1` from the repository root.
+It checks the Rust engine, publishes the WinUI project and verifies the ZIP
+under `dist`. The root Cargo project also contains the classic interface.
+GitHub Actions builds x64 and ARM64, checks the installers against the ZIPs,
+and publishes both formats and checksums only for the PR merge at the tip of `main`.
 
 ## Build
 
@@ -99,11 +109,11 @@ cargo clippy --locked --all-targets -- -D warnings
 .\release.ps1 -Architecture arm64
 ```
 
-The release script uses the static CRT, checks the native architecture and writes portable archives under `dist`. Cross-target tests are compiled, not executed. Tests use synthetic terminal streams and keyboard events, plus a short noninteractive `cmd.exe /d /q /c` echo-and-exit check in an isolated project fixture. They do not open interactive user sessions or touch the system clipboard.
+The Rust engine uses the static CRT, checks the native architecture and writes portable archives under `dist`. Cross-target tests are compiled, not executed. Tests use synthetic terminal streams and keyboard events, plus a short noninteractive `cmd.exe /d /q /c` echo-and-exit check in an isolated project fixture. They do not open interactive user sessions or touch the system clipboard.
 
 ### Build the Windows installer
 
-From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newer:
+From the repository root in PowerShell 7.3 or later, with the .NET 10 SDK:
 
 ```powershell
 .\release.ps1 -Architecture x64
@@ -111,5 +121,5 @@ From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newe
 ```
 
 Use `arm64` in both commands for Windows on Arm. The installer script restores WiX 5.0.2
-in a temporary folder and checks the packaged executable against the ZIP before writing
+in a temporary folder and checks every installed file against the ZIP before writing
 the MSI to `dist`.
